@@ -3,6 +3,7 @@ name: Android APK
 on:
   push:
     branches: [main]
+    tags: ['v*']
   workflow_dispatch:
 
 permissions:
@@ -34,3 +35,37 @@ jobs:
             dist/polar-signal.apk.sha256
           if-no-files-found: error
           retention-days: 30
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download the verified Android build
+        uses: actions/download-artifact@v4
+        with:
+          name: polar-signal-android
+          path: dist
+
+      - name: Publish the test release
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum --check polar-signal.apk.sha256
+          cat > release-notes.md <<EOF
+          Тестовая сборка 3D-игры «Полярный сигнал» на Godot 4.7.2. Активируйте пять маяков и вернитесь к зоне эвакуации.
+
+          На Android держите устройство горизонтально. Слева — сенсорный джойстик, справа — обзор свайпом и кнопка прыжка.
+
+          Скачайте polar-signal.apk для Android 7.0 или новее с ARM64 либо x86-64. APK подписан отладочным ключом. При конфликте подписи удалите ранее установленную тестовую сборку.
+
+          [Журнал сборки GitHub Actions]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID)
+          EOF
+          gh release create "$GITHUB_REF_NAME" polar-signal.apk polar-signal.apk.sha256 \
+            --verify-tag --prerelease --title "Полярный сигнал ${GITHUB_REF_NAME#v}" \
+            --notes-file release-notes.md

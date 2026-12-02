@@ -13,6 +13,8 @@
 
 В [GitHub Actions](https://github.com/MaxxONStudio/MaxxON-Games/actions/workflows/android.yml) workflow **Android APK** запускается при каждом push в `main` и вручную через **Run workflow**. В разделе **Artifacts** успешного запуска лежит архив `polar-signal-android` с APK и контрольной суммой.
 
+При отправке тега версии, например `v0.1.0`, этот же workflow публикует тестовый релиз с APK и контрольной суммой.
+
 Для локальной сборки на Linux x86-64 нужны OpenJDK 17 или новее, Bash, Python 3, `curl` и `unzip`. Запустите:
 
 ```sh
