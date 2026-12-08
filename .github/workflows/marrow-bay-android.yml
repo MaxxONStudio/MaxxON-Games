@@ -7,7 +7,7 @@ on:
       - .github/workflows/marrow-bay-android.yml
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -48,6 +48,12 @@ jobs:
           name: MarrowBay-APK
           path: MarrowBay-debug.apk
           if-no-files-found: error
+      - name: Publish installable test APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release create marrow-bay-v0.1.0 MarrowBay-debug.apk --target "$GITHUB_SHA" --prerelease --title "Marrow Bay 0.1.0 — Android test" --notes "Early Godot prototype; ARM64 debug APK. Startup and signature checks passed. Device testing pending."
       - uses: actions/upload-artifact@v4
         if: always()
         with:
