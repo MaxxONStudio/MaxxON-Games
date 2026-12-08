@@ -27,9 +27,9 @@ jobs:
         run: |
           python -m pip install numpy==1.26.4 pillow==10.4.0
           cd "$RUNNER_TEMP/game/Marrow_Bay"
-          sed -i '/^\[rendering\]$/a textures/vram_compression/import_etc2_astc=true' project.godot
           mkdir -p assets/textures assets/audio
           python tools/generate_assets.py
+          python tools/download_people.py | tee "$RUNNER_TEMP/people.log"
           python tools/check_project.py
       - uses: actions/setup-java@v5
         with:
@@ -54,12 +54,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release create marrow-bay-v0.1.0 MarrowBay-debug.apk --target "$GITHUB_SHA" --prerelease --title "Marrow Bay 0.1.0 — Android test" --notes "Early Godot prototype; ARM64 debug APK. Startup and signature checks passed. Device testing pending."
+          gh release create marrow-bay-v0.2.0 MarrowBay-debug.apk --target "$GITHUB_SHA" --prerelease --title "Marrow Bay 0.2.0 — Streets" --notes "Third-person camera, pedestrians, curb traversal, street details and eight-stage chapter. ARM64 debug APK; device testing pending. Previous debug build may require uninstalling."
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: MarrowBay-build-logs
           path: |
+            ${{ runner.temp }}/people.log
             ${{ runner.temp }}/marrow-build/dist/.android-build/import.log
             ${{ runner.temp }}/marrow-build/dist/.android-build/startup.log
           if-no-files-found: ignore
