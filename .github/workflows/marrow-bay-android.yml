@@ -27,6 +27,7 @@ jobs:
         run: |
           python -m pip install numpy==1.26.4 pillow==10.4.0
           cd "$RUNNER_TEMP/game/Marrow_Bay"
+          sed -i '/^\[rendering\]$/a textures/vram_compression/import_etc2_astc=true' project.godot
           mkdir -p assets/textures assets/audio
           python tools/generate_assets.py
           python tools/check_project.py
