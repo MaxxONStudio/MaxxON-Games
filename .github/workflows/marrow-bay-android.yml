@@ -1,0 +1,75 @@
+name: Marrow Bay Android APK
+on:
+  push:
+    branches: [marrow-bay-android]
+    paths:
+      - Marrow_Bay_Godot_0.1.0.zip
+      - .github/workflows/marrow-bay-android.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check project archive
+        id: source
+        run: |
+          test -f Marrow_Bay_Godot_0.1.0.zip || { echo "::error::Upload Marrow_Bay_Godot_0.1.0.zip to the root of marrow-bay-android"; exit 1; }
+          unzip -q Marrow_Bay_Godot_0.1.0.zip -d "$RUNNER_TEMP/game"
+          test -f "$RUNNER_TEMP/game/Marrow_Bay/project.godot"
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android SDK packages
+        run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+      - name: Install Godot 4.5.1 and Android templates
+        run: |
+          set -euo pipefail
+          base=https://github.com/godotengine/godot-builds/releases/download/4.5.1-stable
+          curl -fL --retry 3 "$base/Godot_v4.5.1-stable_linux.x86_64.zip" -o "$RUNNER_TEMP/godot.zip"
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP"
+          sudo install "$RUNNER_TEMP/Godot_v4.5.1-stable_linux.x86_64" /usr/local/bin/godot
+          curl -fL --retry 3 "$base/Godot_v4.5.1-stable_export_templates.tpz" -o "$RUNNER_TEMP/templates.tpz"
+          dest="$HOME/.local/share/godot/export_templates/4.5.1.stable"
+          mkdir -p "$dest"
+          unzip -qj "$RUNNER_TEMP/templates.tpz" 'templates/android_debug.apk' 'templates/android_release.apk' 'templates/version.txt' -d "$dest"
+          mkdir -p "$HOME/.config/godot" "$HOME/.android"
+          keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          cat > "$HOME/.config/godot/editor_settings-4.5.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+
+          [resource]
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          EOF
+      - name: Import and export APK
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/game/Marrow_Bay"
+          mkdir -p build
+          godot --headless --editor --import 2>&1 | tee "$RUNNER_TEMP/import.log"
+          if grep -Eq 'SCRIPT ERROR:|Parse Error:' "$RUNNER_TEMP/import.log"; then exit 1; fi
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PATH="$HOME/.android/debug.keystore"
+          export GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey
+          export GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android
+          godot --headless --export-debug Android "$GITHUB_WORKSPACE/MarrowBay-debug.apk" 2>&1 | tee "$RUNNER_TEMP/export.log"
+          if grep -Eq 'SCRIPT ERROR:|Parse Error:|ERROR: Project export' "$RUNNER_TEMP/export.log"; then exit 1; fi
+          test -s "$GITHUB_WORKSPACE/MarrowBay-debug.apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$GITHUB_WORKSPACE/MarrowBay-debug.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MarrowBay-APK
+          path: MarrowBay-debug.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: MarrowBay-build-logs
+          path: |
+            ${{ runner.temp }}/import.log
+            ${{ runner.temp }}/export.log
+          if-no-files-found: ignore
