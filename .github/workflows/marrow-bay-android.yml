@@ -3,7 +3,7 @@ on:
   push:
     branches: [marrow-bay-android]
     paths:
-      - Marrow_Bay_Godot_0.1.0.zip
+      - Marrow_Bay_Source.zip
       - .github/workflows/marrow-bay-android.yml
   workflow_dispatch:
 permissions:
@@ -17,9 +17,19 @@ jobs:
       - name: Check project archive
         id: source
         run: |
-          test -f Marrow_Bay_Godot_0.1.0.zip || { echo "::error::Upload Marrow_Bay_Godot_0.1.0.zip to the root of marrow-bay-android"; exit 1; }
-          unzip -q Marrow_Bay_Godot_0.1.0.zip -d "$RUNNER_TEMP/game"
+          test -f Marrow_Bay_Source.zip || { echo "::error::Upload Marrow_Bay_Source.zip to the root of marrow-bay-android"; exit 1; }
+          unzip -q Marrow_Bay_Source.zip -d "$RUNNER_TEMP/game"
           test -f "$RUNNER_TEMP/game/Marrow_Bay/project.godot"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Recreate original procedural assets
+        run: |
+          python -m pip install numpy==1.26.4 pillow==10.4.0
+          cd "$RUNNER_TEMP/game/Marrow_Bay"
+          mkdir -p assets/textures assets/audio
+          python tools/generate_assets.py
+          python tools/check_project.py
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
