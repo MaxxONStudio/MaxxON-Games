@@ -1,0 +1,97 @@
+name: BODY RECORD Android
+on:
+  push:
+    branches: [build/body-record-android]
+    paths:
+      - BODY_RECORD_Godot_0.1.zip
+      - BODY_RECORD_Unity_0.1.zip
+      - .github/workflows/body-record-android.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  godot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check archive
+        id: source
+        run: |
+          if [ -f BODY_RECORD_Godot_0.1.zip ]; then echo "present=true" >> "$GITHUB_OUTPUT"; else echo "present=false" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/setup-java@v4
+        if: steps.source.outputs.present == 'true'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Godot and templates
+        if: steps.source.outputs.present == 'true'
+        run: |
+          set -eux
+          V=4.4.1
+          BASE=https://github.com/godotengine/godot-builds/releases/download/$V-stable
+          curl -fL --retry 3 "$BASE/Godot_v$V-stable_linux.x86_64.zip" -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          sudo install /tmp/godot/Godot_v$V-stable_linux.x86_64 /usr/local/bin/godot
+          curl -fL --retry 3 "$BASE/Godot_v$V-stable_export_templates.tpz" -o /tmp/templates.zip
+          unzip -q /tmp/templates.zip -d /tmp/godot-templates
+          mkdir -p "$HOME/.local/share/godot/export_templates"
+          mv /tmp/godot-templates/templates "$HOME/.local/share/godot/export_templates/$V.stable"
+      - name: Android SDK and Godot settings
+        if: steps.source.outputs.present == 'true'
+        run: |
+          set -eux
+          yes | sdkmanager --licenses >/dev/null || true
+          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          mkdir -p "$HOME/.config/godot" "$HOME/.android"
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -storepass android -alias androiddebugkey -keypass android -dname "CN=Android Debug,O=Android,C=US" -keyalg RSA -keysize 2048 -validity 10000; fi
+          printf '[gd_resource type="EditorSettings" format=3]\n\n[resource]\nexport/android/java_sdk_path = "%s"\nexport/android/android_sdk_path = "%s"\nexport/android/debug_keystore = "%s"\nexport/android/debug_keystore_user = "androiddebugkey"\nexport/android/debug_keystore_pass = "android"\n' "$JAVA_HOME" "$ANDROID_HOME" "$HOME/.android/debug.keystore" > "$HOME/.config/godot/editor_settings-4.4.tres"
+      - name: Import and export APK
+        if: steps.source.outputs.present == 'true'
+        run: |
+          set -eux
+          unzip -q BODY_RECORD_Godot_0.1.zip -d godot-project
+          mkdir -p "$PWD/out"
+          godot --headless --path godot-project --editor --import
+          godot --headless --path godot-project --export-debug "Android APK" "$PWD/out/BodyRecord-Godot.apk"
+          test -s out/BodyRecord-Godot.apk
+      - uses: actions/upload-artifact@v4
+        if: steps.source.outputs.present == 'true'
+        with:
+          name: BodyRecord-Godot-APK
+          path: out/BodyRecord-Godot.apk
+          if-no-files-found: error
+  unity:
+    runs-on: ubuntu-latest
+    env:
+      UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+      UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+      UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract Unity project
+        id: source
+        run: |
+          if [ -f BODY_RECORD_Unity_0.1.zip ] && [ -n "$UNITY_LICENSE" ]; then
+            unzip -q BODY_RECORD_Unity_0.1.zip -d unity-project
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Unity project archive or UNITY_LICENSE secret is missing"
+          fi
+      - uses: game-ci/unity-builder@v4
+        if: steps.source.outputs.present == 'true'
+        with:
+          projectPath: unity-project
+          unityVersion: 2022.3.62f1
+          targetPlatform: Android
+          buildMethod: BodyRecordBuild.BuildAndroid
+          androidExportType: androidPackage
+      - uses: actions/upload-artifact@v4
+        if: steps.source.outputs.present == 'true'
+        with:
+          name: BodyRecord-Unity-APK
+          path: |
+            unity-project/Builds/*.apk
+            Builds/*.apk
+            build/**/*.apk
+          if-no-files-found: error
